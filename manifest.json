@@ -1,0 +1,8 @@
+{
+  "name": "Platform Spoofer",
+  "description": "Troca a plataforma exibida no seu status (Windows, Web, Android, iOS, Xbox, PlayStation, VR) alterando o campo browser do IDENTIFY do gateway.",
+  "authors": [{ "name": "_Dr1zzyx_ (original); port: rafaeljotabe" }],
+  "main": "index.js",
+  "hash": "b0162c36ead9bde38078454d4f391cf4d314265918c1df967203fbef36ae5536",
+  "vendetta": { "icon": "ic_activity_24px" }
+}
