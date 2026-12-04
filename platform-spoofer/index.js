@@ -36,20 +36,51 @@
 
 	const currentPlatform = () => (has(PLATFORMS, storage.platform) ? storage.platform : "windows");
 
+	const findWs = current => {
+		if (current.webSocket && typeof current.webSocket.close === "function") return { key: "webSocket", ws: current.webSocket };
+
+		for (const key of Object.keys(current)) {
+			const value = current[key];
+			if (value && typeof value === "object" && typeof value.close === "function" && typeof value.readyState === "number") return { key, ws: value };
+		}
+
+		return null;
+	};
+
 	const reconnect = () => {
 		const current = Gateway?.getSocket?.();
 		if (!current) return false;
 
-		current.sessionId = null;
-		current.seq = 0;
+		const found = findWs(current);
+		if (!found || found.ws.readyState >= CLOSING) return false;
 
-		const ws = current.webSocket;
-		if (ws && ws.readyState < CLOSING) {
-			ws.close(1000);
-			return true;
-		}
+		if ("sessionId" in current) current.sessionId = null;
+		if ("seq" in current) current.seq = 0;
 
-		return false;
+		found.ws.close(1000);
+		return true;
+	};
+
+	const seen = { ops: [], identify: null };
+
+	const diagnose = () => {
+		const lines = [];
+		const current = Gateway?.getSocket?.();
+
+		if (!current) return "getSocket() retornou vazio.";
+
+		const proto = Object.getPrototypeOf(current);
+		const found = findWs(current);
+
+		lines.push("chaves do socket: " + Object.keys(current).slice(0, 40).join(", "));
+		lines.push("metodos do prototipo: " + (proto ? Object.getOwnPropertyNames(proto).slice(0, 60).join(", ") : "n/a"));
+		lines.push("websocket encontrado: " + (found ? `${found.key} (readyState ${found.ws.readyState})` : "NAO"));
+		lines.push("ops enviados desde o load: " + (seen.ops.length ? seen.ops.join(",") : "nenhum"));
+		lines.push("ultimo IDENTIFY: " + (seen.identify ? JSON.stringify(seen.identify) : "nenhum visto"));
+
+		const text = lines.join("\n");
+		console.log(`${TAG} diagnostico\n${text}`);
+		return text;
 	};
 
 	const setPlatform = value => {
@@ -68,7 +99,9 @@
 
 	const patchIdentify = args => {
 		const [op, data, ...rest] = args;
+		if (seen.ops.length < 30) seen.ops.push(op);
 		if (op !== IDENTIFY || !data?.properties) return;
+		seen.identify = data.properties;
 
 		const browser = PLATFORMS[currentPlatform()].browser;
 		if (data.properties.browser === browser) return;
@@ -81,6 +114,7 @@
 
 		const { ScrollView } = ReactNative;
 		const h = React.createElement;
+		const [report, setReport] = React.useState("");
 		const selectedId = currentPlatform();
 		const Radio = Forms.FormRadioRow;
 
@@ -113,7 +147,13 @@
 					label: "Reconnect gateway",
 					subLabel: "Forces a new IDENTIFY with the selected platform.",
 					onPress: () => toast(reconnect() ? "Reconnecting..." : "Reconnect failed, restart the app"),
-				})
+				}),
+				h(Forms.FormRow, {
+					label: "Run diagnostics",
+					subLabel: "Mostra a estrutura do socket e o ultimo IDENTIFY.",
+					onPress: () => setReport(diagnose()),
+				}),
+				report ? h(Forms.FormText, { selectable: true }, report) : null
 			)
 		);
 	};
